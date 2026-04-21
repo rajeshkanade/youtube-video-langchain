@@ -8,12 +8,26 @@ from langchain_core.output_parsers import StrOutputParser
 from data.prompt import NOTES_HUMAN_PROMPT, NOTES_SYSTEM_PROMPT, COMBINE_NOTES_HUMAN_PROMPT, COMBINE_NOTES_SYSTEM_PROMPT, PROGRESSIVE_COMBINE_HUMAN_PROMPT, PROGRESSIVE_COMBINE_SYSTEM_PROMPT
 from services.note_store import NotesStoreService
 from utils.token_usage import RequestTokenUsage
+from langchain_google_genai import ChatGoogleGenerativeAI
 vector_db = VectorService()
 notes_service = NotesStoreService()
 
 class LLM : 
     def __init__(self):
         self.llm = ChatOpenAI(model="gpt-4o-mini",api_key= settings.OPENAI_API_KEY)
+        # sirf yeh change karo
+
+        self.llm2 = ChatOpenAI(
+            model="gpt-4o-mini",
+            api_key=settings.GITHUB_TOKEN,      # GitHub token
+            base_url="https://models.inference.ai.azure.com"
+        )
+
+        
+        self.llm3 = ChatGoogleGenerativeAI(
+            model="gemini-2.0-flash",
+            google_api_key=settings.GOOGLE_API_KEY
+        )
         self.notes_prompt = ChatPromptTemplate.from_messages([
             ('system', NOTES_SYSTEM_PROMPT),
             ('human', NOTES_HUMAN_PROMPT)
@@ -96,12 +110,20 @@ class LLM :
         print("Final round combining...")
         return self.combine_in_batches(batch_results, batch_size, token_usage=token_usage)
 
-    def combine_in_batches(self, all_notes, batch_size=5, token_usage=None) -> str:
+    async def combine_in_batches(self, all_notes, video_id, batch_size=5, token_usage=None) -> str:
         notes_so_far = ""
         total = len(all_notes)
 
         for i in range(0, total, batch_size):
             batch = all_notes[i:i + batch_size]
+            
+            
+            existing = await notes_service.get_progressive_notes(video_id, i)
+            if existing:
+                print(f"Progressive DB hit {i} ✅")
+                notes_so_far = existing["notes"]
+                continue
+            
             new_content = "\n\n".join(batch)
             is_last = (i + batch_size) >= total
 
@@ -122,6 +144,8 @@ class LLM :
                 },
                 token_usage=token_usage
             )
+            
+            await notes_service.save_progressive_notes(video_id, i, notes_so_far)
 
         return notes_so_far    
 
@@ -154,7 +178,7 @@ class LLM :
 
         # Step 3 — combine karo topic wise headings ke saath
         print("Combining into final structured note...")
-        final_notes = self.combine_in_batches(all_chunk_notes, token_usage=token_usage)
+        final_notes = await self.combine_in_batches(all_chunk_notes, video_id, token_usage=token_usage)
 
         # Step 4 — final note DB mein save karo
         await notes_service.save_video_notes(video_id, final_notes)

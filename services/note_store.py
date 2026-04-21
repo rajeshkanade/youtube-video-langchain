@@ -24,7 +24,22 @@ class NotesStoreService:
             "notes": notes,
             "created_at": datetime.now()
         })
+    # chunk notes
+    async def get_progressive_notes(self, video_id: str, chunk_index: int):
+        col = self.get_collection("progressive_notes")
+        return await col.find_one({
+            "video_id": video_id,
+            "chunk_index": chunk_index
+        })
 
+    async def save_progressive_notes(self, video_id: str, chunk_index: int, notes: str):
+        col = self.get_collection("progressive_notes")
+        await col.insert_one({
+            "video_id": video_id,
+            "chunk_index": chunk_index,
+            "notes": notes,
+            "created_at": datetime.now()
+        })
     # final video notes
     async def get_video_notes(self, video_id: str):
         col = self.get_collection("video_notes")
