@@ -7,8 +7,27 @@ class Transcript :
     def generate_transcript(self,video_id: str) : 
         try : 
             api = YouTubeTranscriptApi()
-            transcript = api.fetch(video_id, languages=["en"])
-            return " ".join([t.text for t in transcript])
+            try : 
+                
+                transcript = api.fetch(video_id, languages=["en"])
+                language = "english"
+            except : 
+                try : 
+                    transcript = api.fetch(video_id,languages=['hi'])
+                    language = "hindi"
+                except : 
+                    transcript = api.fetch(video_id)
+                    language = "auto"
+            
+            text = " ".join([t.text for t in transcript])
+            return {
+                "transcript" : text,
+                "language" : language
+            }            
             
         except Exception as e : 
-            return str(e)
+            return {
+                "transcript" : None ,
+                "language" : None,
+                "error" : str(e)
+            }
